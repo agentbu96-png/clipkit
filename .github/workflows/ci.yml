@@ -1,0 +1,25 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: End-to-end check in the real app
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+          node -e "const f=require('ffmpeg-static');require('child_process').execFileSync(f,['-v','error','-f','lavfi','-i','testsrc2=s=640x360:r=30:d=90','-f','lavfi','-i','sine=d=90','-c:v','libx264','-preset','ultrafast','-c:a','aac','-shortest','-y','/tmp/clip.mp4'])"
+          sed "s#@@INPUT@@#/tmp/clip.mp4#" test/smoke.js > /tmp/smoke.js
+          CLIPKIT_SMOKE=/tmp/smoke.js xvfb-run -a npx electron --no-sandbox . | tee /tmp/out.txt
+          grep -q SMOKE_OK /tmp/out.txt && ! grep -q '"error"' /tmp/out.txt

@@ -1,0 +1,51 @@
+appId: com.mannyb.clipkit
+productName: ClipKit
+copyright: Copyright © 2026 Manny B
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - package.json
+asarUnpack:
+  - node_modules/ffmpeg-static/**
+  - node_modules/ffprobe-static/**
+publish:
+  provider: github
+  owner: agentbu96-png
+  repo: clipkit
+  releaseType: release
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+  artifactName: ClipKit-Setup-${version}.${ext}
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: ClipKit
+
+mac:
+  target:
+    - target: dmg
+      arch: [arm64]
+    - target: zip
+      arch: [arm64]
+  icon: build/icon.png
+  category: public.app-category.video
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  artifactName: ClipKit-${version}-${arch}.${ext}
+dmg:
+  title: ClipKit
+  contents:
+    - { x: 150, y: 190 }
+    - { x: 390, y: 190, type: link, path: /Applications }
+
+# Keep only this OS's ffprobe binary (the package ships all platforms).
+afterPack: scripts/after-pack.cjs
