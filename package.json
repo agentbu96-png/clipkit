@@ -1,6 +1,6 @@
 {
   "name": "clipkit",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Split long videos into parts, make Shorts, and post to YouTube.",
   "main": "dist/main/main.js",
   "scripts": {
