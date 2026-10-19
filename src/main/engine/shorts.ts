@@ -1,5 +1,9 @@
-import { mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
+import { SHORTS, slice, toAss, toCues } from '../ai/captions';
+import { transcribe } from '../ai/transcribe';
+import type { Segment } from '../../shared/types';
 import type { Progress, ShortFile, ShortsOptions, ShortsResult, ShortStyle } from '../../shared/types';
 import { runFfmpeg } from './ffmpeg';
 import { probe } from './probe';
@@ -129,6 +133,17 @@ export async function makeShorts(
     }));
   }
 
+  // Optional burned-in captions: listen once, then cut the words per Short.
+  let words: Segment[] | null = null;
+  let capDir: string | null = null;
+  if (o.captions && info.hasAudio) {
+    words = await transcribe(o.input, (p) => emit({ ...p, ratio: p.ratio < 0 ? -1 : 0.35 + p.ratio * 0.25 }), signal);
+    capDir = mkdtempSync(join(tmpdir(), 'clipkit-caps-'));
+    mkdirSync(join(capDir, 'fonts'));
+    const font = captionFont();
+    if (font) copyFileSync(font, join(capDir, 'fonts', 'caption.otf'));
+  }
+
   const { name: base } = parse(info.name);
   const folder = uniqueFolder(join(info.dir, `${base} - Shorts`));
   mkdirSync(folder, { recursive: true });
@@ -136,7 +151,7 @@ export async function makeShorts(
   const portrait = info.height > info.width;
   const filter = shortFilter(o.style, portrait);
   const shorts: ShortFile[] = [];
-  const startAt = info.hasAudio ? 0.35 : 0;
+  const startAt = info.hasAudio ? (words ? 0.6 : 0.35) : 0;
   const per = (1 - startAt) / moments.length;
 
   for (let i = 0; i < moments.length; i++) {
@@ -145,20 +160,40 @@ export async function makeShorts(
     const out = join(folder, name);
     const stage = `Making Short ${i + 1} of ${moments.length}`;
     emit({ stage, ratio: startAt + per * i });
+    let vf = filter;
+    if (words && capDir) {
+      const cues = toCues(slice(words, m.start, m.start + length), SHORTS);
+      if (cues.length) {
+        writeFileSync(join(capDir, `s${i}.ass`), toAss(cues), 'utf8');
+        vf = `${filter},ass=s${i}.ass:fontsdir=fonts`;
+      }
+    }
     await runFfmpeg(
       [
         '-ss', m.start.toFixed(2), '-i', o.input, '-t', length.toFixed(2),
-        '-filter_complex', `[0:v:0]${filter}[v]`,
+        '-filter_complex', `[0:v:0]${vf}[v]`,
         '-map', '[v]', '-map', '0:a:0?',
         '-fpsmax', '60',
         '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
         '-c:a', 'aac', '-b:a', '192k', '-ac', '2',
         '-movflags', '+faststart', '-y', out,
       ],
-      { signal, total: length, onProgress: (r) => emit({ stage, ratio: startAt + per * (i + r) }) },
+      { signal, total: length, cwd: capDir ?? undefined, onProgress: (r) => emit({ stage, ratio: startAt + per * (i + r) }) },
     );
     shorts.push({ index: i + 1, path: out, name, start: m.start, duration: length, score: m.score });
   }
 
+  if (capDir) rmSync(capDir, { recursive: true, force: true });
   return { folder, shorts };
+}
+
+/** Bold caption font shipped with the app (falls back to the system's). */
+function captionFont(): string | null {
+  const candidates = [
+    process.env.CLIPKIT_FONT,
+    join(process.resourcesPath ?? '', 'fonts', 'InterDisplay-Black.otf'),
+    join(__dirname, '..', '..', 'build', 'fonts', 'InterDisplay-Black.otf'),
+    join(process.cwd(), 'build', 'fonts', 'InterDisplay-Black.otf'),
+  ];
+  return candidates.find((c): c is string => !!c && existsSync(c)) ?? null;
 }

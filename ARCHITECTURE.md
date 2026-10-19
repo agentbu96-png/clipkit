@@ -77,6 +77,33 @@ on 127.0.0.1 catches the code. Uploads use the resumable protocol in
 16 MB chunks with retry. After every part is up, descriptions are
 rewritten to link all parts, and a playlist is created for the series.
 
+**Captions (speech to text).** `sherpa-onnx-node` runs Whisper base.en
+(8-bit) on the CPU, with the Silero voice detector cutting speech into
+≤15 s pieces. ffmpeg streams 16 kHz mono floats; the loop awaits each
+async decode, so memory stays flat on long videos. Results are cached in
+`userData/transcripts`. Models (~160 MB) download once from this repo's
+`models-v1` release, checked by size and SHA-256.
+
+**Burned-in Shorts captions.** Cues of ≤16 chars × 2 lines become an ASS
+file (Inter Display Black, white with black outline, pop-in). ffmpeg runs
+in a temp folder with the font copied in, so the `ass` filter uses plain
+relative paths on every OS.
+
+**Auto-write.** The source is transcribed once; each part/Short gets its
+slice of the transcript. `.srt` files are written next to each file and
+sent with `captions.insert` after upload. The app POSTs the transcript to
+`server/supabase/functions/clipkit-write` with the user's Google access
+token; the function checks the token's audience with Google, applies a
+per-account daily limit (`clipkit_usage`), and calls Claude with a forced
+tool call for strict JSON. The app then fixes chapters to YouTube's rules
+(first at 0:00, ≥10 s apart, ≥3), merges tags under the 500-char cap, and
+lays out the description: hook → creator's links → summary → chapters →
+hashtags.
+
+**Updates.** electron-updater checks at launch and every 4 hours,
+downloads in the background, shows *Restart to update*, and otherwise
+installs on quit. Problems are logged to `userData/update.log`.
+
 ## Scale notes
 
 - Jobs run in child processes; the UI never blocks.

@@ -1,0 +1,23 @@
+const { app, BrowserWindow } = require('electron');
+const { writeFileSync, mkdirSync } = require('fs');
+const path = require('path');
+const out = path.join(__dirname, '.out', 'shots');
+mkdirSync(out, { recursive: true });
+app.commandLine.appendSwitch('no-sandbox');
+app.disableHardwareAcceleration();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+app.whenReady().then(async () => {
+  const w = new BrowserWindow({ width: 1120, height: 820, show: false, backgroundColor: '#121316', webPreferences: { offscreen: true } });
+  await w.loadFile(path.join(__dirname, '..', 'dist', 'renderer', 'index.html'));
+  const js = (s) => w.webContents.executeJavaScript(s);
+  const shot = async (name) => { await sleep(500); writeFileSync(path.join(out, name + '.png'), (await w.capturePage()).toPNG()); };
+  const click = (text) => js(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith(${JSON.stringify(text)}))?.click()`);
+  await click('Choose video'); await sleep(800);
+  await click('Split into'); await sleep(3000);
+  await click('Shorts'); await sleep(300); await shot('a1-shorts-captions');
+  await click('Make'); await sleep(3500);
+  await click('Upload'); await sleep(400); await shot('a2-upload');
+  await click('Connect YouTube to start'); await sleep(300); await click('Write it for me'); await sleep(300); await shot('a3-writing'); await sleep(4000); await shot('a4-written');
+  await js(`document.querySelector('.qmore')?.click()`); await sleep(300); await shot('a5-detail');
+  app.quit();
+});

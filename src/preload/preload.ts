@@ -18,10 +18,19 @@ const api: ClipKitAPI = {
   signIn: () => invoke('yt:signin'),
   signOut: () => invoke('yt:signout'),
   publish: (o) => invoke('yt:publish', o),
+  autoWrite: (o) => invoke('ai:write', o),
+  aiReady: () => invoke('ai:ready'),
 
   getSettings: () => invoke('settings:get'),
   saveSettings: (s) => invoke('settings:save', s),
   version: () => invoke('app:version'),
+  updateReady: () => invoke('app:update-ready'),
+  restartToUpdate: () => invoke('app:restart-update'),
+  onUpdate: (cb) => {
+    const h = (_: unknown, u: { ready: boolean; version: string }) => cb(u);
+    ipcRenderer.on('update', h);
+    return () => ipcRenderer.removeListener('update', h);
+  },
 
   onProgress: (cb) => {
     const h = (_: unknown, p: Progress) => cb(p);

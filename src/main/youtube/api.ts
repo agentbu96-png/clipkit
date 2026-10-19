@@ -201,3 +201,32 @@ export async function addToPlaylist(playlistId: string, videoId: string, positio
     signal,
   );
 }
+
+/** Attaches an .srt file to a video as English captions. */
+export async function uploadCaptions(videoId: string, srtPath: string, signal?: AbortSignal): Promise<void> {
+  const { readFile } = await import('node:fs/promises');
+  const srt = await readFile(srtPath);
+  const boundary = `clipkit${Date.now().toString(36)}`;
+  const meta = JSON.stringify({ snippet: { videoId, language: 'en', name: 'English', isDraft: false } });
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n`),
+    srt,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch('https://www.googleapis.com/upload/youtube/v3/captions?part=snippet&uploadType=multipart', {
+      method: 'POST',
+      signal,
+      headers: { authorization: `Bearer ${await accessToken()}`, 'content-type': `multipart/related; boundary=${boundary}` },
+      body,
+    });
+    if (res.ok) return;
+    const j = (await res.json().catch(() => ({}))) as GoogleError;
+    if ((res.status === 429 || res.status >= 500) && attempt < 4) {
+      await sleep(2 ** attempt * 1500, signal);
+      continue;
+    }
+    throw friendly(res.status, j);
+  }
+}

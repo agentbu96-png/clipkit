@@ -31,6 +31,8 @@ const DEFAULTS: Settings = {
   shortLength: 45,
   shortCount: 5,
   shortStyle: 'blur',
+  shortCaptions: true,
+  uploadCaptions: true,
 };
 
 export function getSettings(): Settings {

@@ -1,7 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron';
-import { existsSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Account, Progress, PublishOptions, Settings, ShortsOptions, SplitOptions } from '../shared/types';
+import type { Account, Progress, PublishOptions, Settings, ShortsOptions, SplitOptions, WriteRequest } from '../shared/types';
+import { aiConfigured, autoWrite } from './ai/writer';
 import { probe } from './engine/probe';
 import { thumbnails } from './engine/thumbs';
 import { makeShorts } from './engine/shorts';
@@ -116,6 +117,8 @@ function registerIpc() {
   ipcMain.handle('yt:publish', (_e, o: PublishOptions) =>
     runJob('publish', send, (emit, signal) => publish(o, emit, signal)),
   );
+  ipcMain.handle('ai:write', (_e, o: WriteRequest) => runJob('write', send, (emit, signal) => autoWrite(o, emit, signal)));
+  ipcMain.handle('ai:ready', () => aiConfigured());
   ipcMain.handle('job:cancel', () => cancelJob());
 
   ipcMain.handle('shell:reveal', (_e, p: string) => {
@@ -141,6 +144,7 @@ function registerIpc() {
   ipcMain.handle('settings:get', () => getSettings());
   ipcMain.handle('settings:save', (_e, s: Partial<Settings>) => saveSettings(s));
   ipcMain.handle('app:version', () => app.getVersion());
+  ipcMain.handle('app:update-ready', () => updateReady);
 }
 
 function setupMenu() {
@@ -153,15 +157,41 @@ function setupMenu() {
   );
 }
 
+let updateReady = false;
+
+/**
+ * Checks GitHub for a newer ClipKit at launch and every 4 hours, downloads
+ * it in the background, then shows a "Restart to update" button. If the
+ * person just closes the app instead, it installs on the way out.
+ */
 async function setupUpdates() {
   if (!app.isPackaged) return;
-  try {
-    const { autoUpdater } = await import('electron-updater');
-    autoUpdater.autoDownload = true;
-    await autoUpdater.checkForUpdatesAndNotify();
-  } catch {
-    // Offline or no release feed yet; try again next launch.
-  }
+  const { autoUpdater } = await import('electron-updater');
+  const logFile = join(app.getPath('userData'), 'update.log');
+  const log = (m: string) => {
+    try {
+      appendFileSync(logFile, `${new Date().toISOString()} ${m}\n`);
+    } catch {
+      /* ignore */
+    }
+  };
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('error', (e) => log(`error ${String(e?.message ?? e)}`));
+  autoUpdater.on('update-available', (i) => log(`found ${i.version}`));
+  autoUpdater.on('update-not-available', () => log('up to date'));
+  autoUpdater.on('update-downloaded', (i) => {
+    log(`ready ${i.version}`);
+    updateReady = true;
+    win?.webContents.send('update', { ready: true, version: i.version });
+  });
+  const check = () => autoUpdater.checkForUpdates().catch((e) => log(`check failed ${String(e?.message ?? e)}`));
+  void check();
+  setInterval(check, 4 * 60 * 60 * 1000);
+  ipcMain.handle('app:restart-update', () => {
+    cancelJob();
+    autoUpdater.quitAndInstall(true, true);
+  });
 }
 
 app.whenReady().then(() => {

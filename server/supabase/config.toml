@@ -1,0 +1,3 @@
+# ClipKit checks Google sign-in itself, so Supabase's own login check is off.
+[functions.clipkit-write]
+verify_jwt = false

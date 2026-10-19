@@ -9,6 +9,8 @@ import type {
   ShortStyle,
   SplitResult,
   VideoInfo,
+  WriteItem,
+  WrittenMeta,
 } from '../shared/types';
 import { clock, cleanError, gb, resLabel, Segmented, Stepper, Toggle } from './ui';
 
@@ -36,6 +38,12 @@ export function App() {
   const [tab, setTab] = useState<Tab>('split');
   const [settings, setSettings] = useState<Settings | null>(null);
   const [account, setAccount] = useState<Account>({ signedIn: false });
+  const [updateReady, setUpdateReady] = useState(false);
+
+  useEffect(() => {
+    void ck().updateReady().then(setUpdateReady);
+    return ck().onUpdate((u) => setUpdateReady(u.ready));
+  }, []);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -111,7 +119,13 @@ export function App() {
   const doShorts = async () => {
     if (!video || !settings) return;
     const r = await run(() =>
-      ck().shorts({ input: video.path, count: settings.shortCount, length: settings.shortLength, style: settings.shortStyle }),
+      ck().shorts({
+        input: video.path,
+        count: settings.shortCount,
+        length: settings.shortLength,
+        style: settings.shortStyle,
+        captions: settings.shortCaptions && video.hasAudio,
+      }),
     );
     if (r) setShorts(r);
   };
@@ -135,7 +149,14 @@ export function App() {
           <Logo />
           <span>ClipKit</span>
         </div>
-        <AccountChip account={account} setAccount={setAccount} setError={setError} />
+        <div className="titlebar-right">
+          {updateReady && (
+            <button className="update-pill" onClick={() => void ck().restartToUpdate()} disabled={busy}>
+              Restart to update
+            </button>
+          )}
+          <AccountChip account={account} setAccount={setAccount} setError={setError} />
+        </div>
       </header>
 
       {!video ? (
@@ -498,6 +519,14 @@ function ShortsPanel(props: {
             </button>
           ))}
         </div>
+        {props.video.hasAudio && (
+          <Toggle
+            checked={s.shortCaptions}
+            onChange={(v) => save({ shortCaptions: v })}
+            label="Add captions"
+            hint="Big bold words on screen. Most people watch Shorts with the sound off."
+          />
+        )}
         <button className="btn btn-primary btn-lg btn-block" onClick={props.onMake} disabled={props.busy}>
           Make {s.shortCount} Shorts
         </button>
@@ -615,7 +644,14 @@ function UploadPanel(props: {
   const [useParts, setUseParts] = useState(true);
   const [useShorts, setUseShorts] = useState(true);
   const [titles, setTitles] = useState<Record<string, string>>({});
+  const [written, setWritten] = useState<Record<string, WrittenMeta>>({});
+  const [aiReady, setAiReady] = useState(false);
   const descRef = useRef<HTMLTextAreaElement>(null);
+  const hasWritten = Object.keys(written).length > 0;
+
+  useEffect(() => {
+    void ck().aiReady().then(setAiReady);
+  }, []);
 
   const partItems = useMemo(() => {
     const list = split?.parts ?? [{ path: video.path, index: 1 }];
@@ -628,6 +664,49 @@ function UploadPanel(props: {
   );
 
   const titleOf = (it: { path: string; auto: string }) => titles[it.path] ?? it.auto;
+
+  const writeItems = (): WriteItem[] => {
+    const items: WriteItem[] = [];
+    if (useParts) {
+      if (split) {
+        let at = 0;
+        for (const p of split.parts) {
+          items.push({ path: p.path, kind: 'part', part: p.index, total: split.parts.length, start: at, duration: p.duration });
+          at += p.duration;
+        }
+      } else {
+        items.push({ path: video.path, kind: 'full', start: 0, duration: video.duration });
+      }
+    }
+    if (useShorts) {
+      for (const sh of shorts?.shorts ?? []) items.push({ path: sh.path, kind: 'short', start: sh.start, duration: sh.duration });
+    }
+    return items;
+  };
+
+  const autoWrite = async () => {
+    props.save({ descriptionTemplate: desc });
+    const r = await props.run(() =>
+      ck().autoWrite({
+        source: video.path,
+        series: series.trim() || prettySeries(video.name),
+        items: writeItems(),
+        captions: settings.uploadCaptions,
+      }),
+    );
+    if (!r) return;
+    const map: Record<string, WrittenMeta> = {};
+    for (const m of r.items) map[m.path] = m;
+    setWritten(map);
+    setTitles((t) => {
+      const next = { ...t };
+      for (const m of r.items) next[m.path] = m.title;
+      return next;
+    });
+  };
+
+  const editWritten = (path: string, patch: Partial<WrittenMeta>) =>
+    setWritten((w) => (w[path] ? { ...w, [path]: { ...w[path], ...patch } } : w));
   const count = (useParts ? partItems.length : 0) + (useShorts ? shortItems.length : 0);
 
   const insert = (token: string) => {
@@ -642,6 +721,11 @@ function UploadPanel(props: {
     });
   };
 
+  const metaFor = (path: string) => {
+    const w = written[path];
+    return w ? { description: w.description, tags: w.tags, captions: w.captions } : {};
+  };
+
   const publish = async () => {
     const tagList = tags.split(',').map((t) => t.trim()).filter(Boolean);
     props.save({ descriptionTemplate: desc, tags: tagList });
@@ -654,8 +738,9 @@ function UploadPanel(props: {
         categoryId: settings.categoryId,
         madeForKids: kids,
         makePlaylist: playlist,
-        parts: useParts ? partItems.map((p) => ({ path: p.path, title: titleOf(p) })) : [],
-        shorts: useShorts ? shortItems.map((s) => ({ path: s.path, title: titleOf(s), isShort: true })) : [],
+        captions: settings.uploadCaptions,
+        parts: useParts ? partItems.map((p) => ({ path: p.path, title: titleOf(p), ...metaFor(p.path) })) : [],
+        shorts: useShorts ? shortItems.map((s) => ({ path: s.path, title: titleOf(s), isShort: true, ...metaFor(s.path) })) : [],
       }),
     );
     if (r) props.setPublished(r);
@@ -671,6 +756,11 @@ function UploadPanel(props: {
         <p>
           {props.published.videos.length} videos are up as {settings.privacy}. Each part links to the others.
         </p>
+        {props.published.warnings?.map((w) => (
+          <p key={w} className="fineprint warn">
+            {w}
+          </p>
+        ))}
         <div className="row-gap center">
           <button className="btn btn-primary" onClick={() => void ck().openUrl('https://studio.youtube.com')}>
             Open YouTube Studio
@@ -698,6 +788,35 @@ function UploadPanel(props: {
   return (
     <div className="grid-2 upload">
       <div className="control">
+        {aiReady && (
+          <div className={`magic ${hasWritten ? 'magic-done' : ''}`}>
+            <div className="magic-text">
+              <strong>{hasWritten ? 'Written for you' : 'Let ClipKit write it'}</strong>
+              <small>
+                {hasWritten
+                  ? 'Titles, descriptions, tags and chapters are filled in. Open any video on the right to tweak it.'
+                  : 'Listens to your video, then writes catchy titles, descriptions, tags and chapters.'}
+              </small>
+            </div>
+            <button
+              className={`btn ${hasWritten ? 'btn-quiet' : 'btn-magic'}`}
+              onClick={() => (props.account.signedIn ? void autoWrite() : void ck().signIn().then(props.setAccount))}
+              disabled={props.busy || count === 0}
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+                <path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z M19 15l.9 2.1 2.1.9-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" />
+              </svg>
+              {hasWritten ? 'Write again' : props.account.signedIn ? 'Write it for me' : 'Connect YouTube to start'}
+            </button>
+            <Toggle
+              checked={settings.uploadCaptions}
+              onChange={(v) => props.save({ uploadCaptions: v })}
+              label="Add captions to the uploads"
+              hint="Viewers can turn on subtitles. Also helps YouTube understand your video."
+            />
+          </div>
+        )}
+
         <label className="field-label" htmlFor="series">
           Video name
         </label>
@@ -705,7 +824,7 @@ function UploadPanel(props: {
 
         <div className="label-row">
           <label className="field-label" htmlFor="desc">
-            Description
+            {hasWritten ? 'Your links (added to every video)' : 'Description'}
           </label>
           <div className="tokens" aria-label="Insert">
             {[
@@ -765,6 +884,8 @@ function UploadPanel(props: {
             items={partItems}
             titleOf={titleOf}
             setTitle={(p, t) => setTitles((x) => ({ ...x, [p]: t }))}
+            written={written}
+            edit={editWritten}
           />
           {shortItems.length > 0 && (
             <QueueGroup
@@ -774,6 +895,8 @@ function UploadPanel(props: {
               items={shortItems}
               titleOf={titleOf}
               setTitle={(p, t) => setTitles((x) => ({ ...x, [p]: t }))}
+              written={written}
+              edit={editWritten}
             />
           )}
           {!split && (
@@ -817,7 +940,10 @@ function QueueGroup(props: {
   items: Array<{ path: string; auto: string }>;
   titleOf: (it: { path: string; auto: string }) => string;
   setTitle: (path: string, t: string) => void;
+  written: Record<string, WrittenMeta>;
+  edit: (path: string, patch: Partial<WrittenMeta>) => void;
 }) {
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <div className={`qgroup ${props.on ? '' : 'off'}`}>
       <label className="qhead">
@@ -826,18 +952,60 @@ function QueueGroup(props: {
         <span>{props.title}</span>
       </label>
       <ul>
-        {props.items.map((it) => (
-          <li key={it.path}>
-            <input
-              className="qtitle"
-              value={props.titleOf(it)}
-              maxLength={100}
-              disabled={!props.on}
-              onChange={(e) => props.setTitle(it.path, e.target.value)}
-              aria-label="Video title"
-            />
-          </li>
-        ))}
+        {props.items.map((it) => {
+          const w = props.written[it.path];
+          const isOpen = open === it.path;
+          return (
+            <li key={it.path} className={isOpen ? 'q-open' : ''}>
+              <div className="qrow">
+                <input
+                  className="qtitle"
+                  value={props.titleOf(it)}
+                  maxLength={100}
+                  disabled={!props.on}
+                  onChange={(e) => props.setTitle(it.path, e.target.value)}
+                  aria-label="Video title"
+                />
+                {w && (
+                  <button
+                    className="qmore"
+                    aria-expanded={isOpen}
+                    aria-label={isOpen ? 'Hide details' : 'Show description and tags'}
+                    onClick={() => setOpen(isOpen ? null : it.path)}
+                    disabled={!props.on}
+                  >
+                    <svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 9l6 6 6-6" /></svg>
+                  </button>
+                )}
+              </div>
+              {w && isOpen && (
+                <div className="qdetail">
+                  <label className="field-label">Description</label>
+                  <textarea
+                    className="input textarea"
+                    rows={9}
+                    value={w.description}
+                    onChange={(e) => props.edit(it.path, { description: e.target.value })}
+                  />
+                  <label className="field-label">Tags</label>
+                  <input
+                    className="input"
+                    value={w.tags.join(', ')}
+                    onChange={(e) =>
+                      props.edit(it.path, { tags: e.target.value.split(',').map((t) => t.trim()).filter(Boolean) })
+                    }
+                  />
+                  {w.pinnedComment && (
+                    <p className="fineprint">
+                      Pin this comment after it posts: <em>{w.pinnedComment}</em>
+                    </p>
+                  )}
+                  {w.captions && <p className="fineprint">Captions ready ✓</p>}
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

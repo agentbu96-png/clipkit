@@ -18,10 +18,12 @@ const common = {
   format: 'cjs',
   sourcemap: watch ? 'inline' : false,
   minify: !watch,
-  external: ['electron', 'ffmpeg-static', 'ffprobe-static', 'electron-updater'],
+  external: ['electron', 'ffmpeg-static', 'ffprobe-static', 'electron-updater', 'sherpa-onnx-node'],
   define: {
     __GOOGLE_CLIENT_ID__: JSON.stringify(process.env.GOOGLE_CLIENT_ID ?? ''),
     __GOOGLE_CLIENT_SECRET__: JSON.stringify(process.env.GOOGLE_CLIENT_SECRET ?? ''),
+    // Not a secret: the writing helper checks every caller's Google sign-in.
+    __CLIPKIT_AI_URL__: JSON.stringify(process.env.CLIPKIT_AI_URL ?? ''),
   },
   logLevel: 'info',
 };

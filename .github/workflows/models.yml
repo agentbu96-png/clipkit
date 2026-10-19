@@ -1,0 +1,39 @@
+name: Speech model
+
+# One-time: copies the on-computer captions model into this repo's
+# "models-v1" release, so ClipKit can download it from GitHub.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and check the model files
+        run: |
+          set -euo pipefail
+          mkdir -p m && cd m
+          curl -fsSL -o base.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-base.en.tar.bz2
+          tar xjf base.tar.bz2
+          cp sherpa-onnx-whisper-base.en/base.en-encoder.int8.onnx sherpa-onnx-whisper-base.en/base.en-decoder.int8.onnx sherpa-onnx-whisper-base.en/base.en-tokens.txt .
+          curl -fsSL -o silero_vad.onnx https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx
+          cat > SHA256SUMS <<'SUMS'
+          ef6b936f4c9b1d90a3b68634b60c4ed8576b26172b33c2535ec0e933c9edb823  base.en-encoder.int8.onnx
+          f7162ad6db2dbef16cfaeaa7f945b9d7dd9c1b8d472f6aca82f2273d185e4d41  base.en-decoder.int8.onnx
+          306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930  base.en-tokens.txt
+          9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6  silero_vad.onnx
+          SUMS
+          sed -i 's/^ *//' SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd m
+          gh release view models-v1 >/dev/null 2>&1 || gh release create models-v1 --prerelease --latest=false \
+            --title "Captions model" --notes "Speech model files ClipKit downloads on first use (Whisper base.en int8 + Silero VAD). Apache-2.0 / MIT."
+          gh release upload models-v1 base.en-encoder.int8.onnx base.en-decoder.int8.onnx base.en-tokens.txt silero_vad.onnx --clobber

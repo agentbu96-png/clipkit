@@ -46,6 +46,8 @@ jobs:
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          # Address of the auto-write helper (Settings → Variables). Empty = feature hidden.
+          CLIPKIT_AI_URL: ${{ vars.CLIPKIT_AI_URL }}
 
       - name: Package Windows
         if: runner.os == 'Windows'

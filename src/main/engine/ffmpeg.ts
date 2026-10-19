@@ -38,6 +38,8 @@ export interface RunOptions {
   total?: number;
   onProgress?: (ratio: number) => void;
   onStderrLine?: (line: string) => void;
+  /** Working folder (lets filters like `ass` use short relative paths). */
+  cwd?: string;
 }
 
 /**
@@ -49,6 +51,7 @@ export function runFfmpeg(args: string[], o: RunOptions = {}): Promise<string> {
     if (o.signal?.aborted) return reject(new Cancelled());
     const child = spawn(ffmpegBin(), ['-hide_banner', '-nostdin', '-progress', 'pipe:1', '-nostats', ...args], {
       windowsHide: true,
+      cwd: o.cwd,
     });
 
     let stderr = '';

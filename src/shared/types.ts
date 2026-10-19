@@ -39,6 +39,7 @@ export interface ShortsOptions {
   count: number;
   length: number; // seconds per short
   style: ShortStyle;
+  captions?: boolean; // burn big on-screen captions into each Short
 }
 
 export interface ShortFile {
@@ -61,6 +62,12 @@ export interface PublishItem {
   path: string;
   title: string;
   isShort?: boolean;
+  /** Per-video description (may use {links} {next} {part}…). Falls back to the shared one. */
+  description?: string;
+  /** Per-video tags. Falls back to the shared list. */
+  tags?: string[];
+  /** .srt file to attach as YouTube captions. */
+  captions?: string;
 }
 
 export interface PublishOptions {
@@ -73,6 +80,7 @@ export interface PublishOptions {
   makePlaylist: boolean;
   madeForKids: boolean;
   categoryId: string;
+  captions?: boolean; // attach each item's .srt as YouTube captions
 }
 
 export interface PublishedVideo {
@@ -85,12 +93,56 @@ export interface PublishedVideo {
 export interface PublishResult {
   videos: PublishedVideo[];
   playlistUrl?: string;
+  warnings?: string[];
 }
 
 export interface Account {
   signedIn: boolean;
   channelTitle?: string;
   channelThumb?: string;
+}
+
+// ---- Auto-write: captions + titles + descriptions + tags + chapters ----
+
+export interface Segment {
+  start: number; // seconds
+  end: number;
+  text: string;
+}
+
+export interface WriteItem {
+  path: string;
+  kind: 'full' | 'part' | 'short';
+  part?: number; // 1-based, for parts
+  total?: number; // number of parts
+  start: number; // where this item begins in the source video (seconds)
+  duration: number;
+}
+
+export interface WriteRequest {
+  source: string; // the original long video
+  series: string;
+  items: WriteItem[];
+  captions: boolean; // also write .srt files for YouTube captions
+}
+
+export interface Chapter {
+  at: number; // seconds into this video
+  label: string;
+}
+
+export interface WrittenMeta {
+  path: string;
+  title: string;
+  description: string; // template: may contain {links} {next} {part} {total} {series}
+  tags: string[];
+  chapters: Chapter[];
+  pinnedComment?: string;
+  captions?: string; // .srt path
+}
+
+export interface WriteResult {
+  items: WrittenMeta[];
 }
 
 export interface Settings {
@@ -102,9 +154,11 @@ export interface Settings {
   shortLength: number;
   shortCount: number;
   shortStyle: ShortStyle;
+  shortCaptions: boolean;
+  uploadCaptions: boolean;
 }
 
-export type JobKind = 'probe' | 'split' | 'shorts' | 'publish';
+export type JobKind = 'probe' | 'split' | 'shorts' | 'publish' | 'write';
 
 export interface Progress {
   kind: JobKind;
@@ -128,10 +182,15 @@ export interface ClipKitAPI {
   signIn(): Promise<Account>;
   signOut(): Promise<Account>;
   publish(o: PublishOptions): Promise<PublishResult>;
+  autoWrite(o: WriteRequest): Promise<WriteResult>;
+  aiReady(): Promise<boolean>;
 
   getSettings(): Promise<Settings>;
   saveSettings(s: Partial<Settings>): Promise<Settings>;
   version(): Promise<string>;
+  updateReady(): Promise<boolean>;
+  restartToUpdate(): Promise<void>;
+  onUpdate(cb: (u: { ready: boolean; version: string }) => void): () => void;
 
   onProgress(cb: (p: Progress) => void): () => void;
 }

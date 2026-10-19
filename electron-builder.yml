@@ -10,6 +10,10 @@ files:
 asarUnpack:
   - node_modules/ffmpeg-static/**
   - node_modules/ffprobe-static/**
+  - node_modules/sherpa-onnx-*/**
+extraResources:
+  - from: build/fonts
+    to: fonts
 publish:
   provider: github
   owner: agentbu96-png

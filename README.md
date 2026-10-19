@@ -25,9 +25,16 @@ into Applications. The first time, macOS may block it: open
    video, at full quality.
 3. **Shorts:** pick how many and how long. ClipKit listens for the
    loudest, most exciting moments and makes 1080×1920 vertical clips.
-4. **Upload:** connect YouTube, add your description (use the *Links to
-   all parts* button), and upload. Each part links to every other part,
-   and a playlist is made for the series.
+   Turn on *Add captions* for big bold words on screen.
+4. **Upload:** connect YouTube and press **Write it for me**. ClipKit
+   listens to the video on your computer, then writes a title, a
+   description with chapters, tags and a comment to pin for every part
+   and Short. Open any video to change the words. Your own links (use the
+   *Links to all parts* button) are added to every description. Each part
+   links to every other part, and a playlist is made for the series.
+
+The first time captions run, ClipKit downloads a 160 MB speech model.
+After that, listening works offline.
 
 ## One-time YouTube setup (owner only)
 
@@ -51,6 +58,26 @@ ClipKit you build uses it.
 While the Google app is in *Testing*, sign-ins last 7 days and only test
 users can connect. To open it to anyone, submit the app for Google
 verification.
+
+## One-time auto-write setup (owner only)
+
+The writing runs on a tiny server so the AI key never ships inside the app.
+
+1. Make a free project at [supabase.com](https://supabase.com/dashboard/new).
+2. In **SQL Editor**, run `server/supabase/migrations/0001_clipkit_usage.sql`.
+3. **Edge Functions → Deploy a new function → Via editor**, name it
+   `clipkit-write`, paste `server/supabase/functions/clipkit-write/index.ts`,
+   deploy, then turn **off** *Verify JWT* in its settings.
+4. **Edge Functions → Secrets**: add `ANTHROPIC_API_KEY` (from
+   [console.anthropic.com](https://console.anthropic.com/settings/keys)) and
+   `GOOGLE_CLIENT_ID`. Optional: `CLIPKIT_DAILY_LIMIT` (default 60 per
+   account per day), `CLIPKIT_MODEL`.
+5. GitHub repo → **Settings → Secrets and variables → Actions → Variables**:
+   add `CLIPKIT_AI_URL` = the function's URL.
+6. Once: **Actions → Speech model → Run workflow** (hosts the captions
+   model on GitHub).
+
+Each video costs about 1–2 cents of AI use.
 
 ## Ship a new version
 

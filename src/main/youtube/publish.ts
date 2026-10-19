@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs';
 import type { Progress, PublishedVideo, PublishOptions, PublishResult } from '../../shared/types';
-import { addToPlaylist, createPlaylist, updateVideo, uploadVideo, type VideoMeta } from './api';
+import { addToPlaylist, createPlaylist, updateVideo, uploadCaptions, uploadVideo, type VideoMeta } from './api';
 import { fill, linksBlock } from './template';
 
 const watch = (id: string) => `https://youtu.be/${id}`;
@@ -19,10 +19,13 @@ export async function publish(
   let doneBytes = 0;
 
   const N = o.parts.length;
-  const base = (part?: number): VideoMeta => ({
+  const descOf = (path: string) => all.find((a) => a.path === path)?.description ?? o.description;
+  const tagsOf = (path: string) => all.find((a) => a.path === path)?.tags ?? o.tags;
+  const warnings: string[] = [];
+  const base = (path: string, part?: number): VideoMeta => ({
     title: '',
-    description: fill(o.description, { series: o.series, part, total: part ? N : undefined }),
-    tags: o.tags,
+    description: fill(descOf(path), { series: o.series, part, total: part ? N : undefined }),
+    tags: tagsOf(path),
     categoryId: o.categoryId || '20',
     privacy: o.privacy,
     madeForKids: o.madeForKids,
@@ -37,7 +40,7 @@ export async function publish(
     const stage = `Uploading ${label}`;
     emit({ stage, ratio: (doneBytes / totalBytes) * UPLOAD_SHARE });
 
-    const meta = { ...base(part), title: item.title };
+    const meta = { ...base(item.path, part), title: item.title };
     const id = await uploadVideo(
       item.path,
       meta,
@@ -46,6 +49,16 @@ export async function publish(
     );
     doneBytes += sizes[i];
     uploaded.push({ path: item.path, id, url: watch(id), title: item.title, isShort: item.isShort, part });
+
+    if (o.captions && item.captions) {
+      emit({ stage: `Adding captions to ${label}`, ratio: (doneBytes / totalBytes) * UPLOAD_SHARE });
+      try {
+        await uploadCaptions(id, item.captions, signal);
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        warnings.push(`Captions for ${label}: ${(e as Error).message}`);
+      }
+    }
   }
 
   const parts = uploaded.filter((u) => !u.isShort);
@@ -75,9 +88,9 @@ export async function publish(
       await updateVideo(
         parts[i].id,
         {
-          ...base(i + 1),
+          ...base(parts[i].path, i + 1),
           title: parts[i].title,
-          description: fill(o.description, {
+          description: fill(descOf(parts[i].path), {
             series: o.series,
             part: i + 1,
             total: N,
@@ -95,9 +108,9 @@ export async function publish(
       await updateVideo(
         s.id,
         {
-          ...base(),
+          ...base(s.path),
           title: s.title,
-          description: fill(`Watch the full video: ${full}\n\n${o.description}`, { series: o.series }),
+          description: fill(`Watch the full video: ${full}\n\n${descOf(s.path)}`, { series: o.series }),
         },
         signal,
       );
@@ -105,5 +118,9 @@ export async function publish(
   }
 
   emit({ stage: 'Done', ratio: 1 });
-  return { videos: uploaded.map(({ path, id, url, title }) => ({ path, id, url, title })), playlistUrl };
+  return {
+    videos: uploaded.map(({ path, id, url, title }) => ({ path, id, url, title })),
+    playlistUrl,
+    warnings: warnings.length ? warnings : undefined,
+  };
 }

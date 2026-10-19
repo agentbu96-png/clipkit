@@ -13,6 +13,8 @@ export function installMock() {
     shortLength: 45,
     shortCount: 5,
     shortStyle: 'blur',
+    shortCaptions: true,
+    uploadCaptions: true,
   };
   let signedIn = false;
   let cancelled = false;
@@ -104,9 +106,37 @@ export function installMock() {
         playlistUrl: o.makePlaylist ? 'https://www.youtube.com/playlist?list=PLx' : undefined,
       };
     },
+    aiReady: async () => true,
+    autoWrite: async (o) => {
+      await fakeRun('write', ['Listening to the video', 'Writing']);
+      return {
+        items: o.items.map((it, i) => ({
+          path: it.path,
+          title:
+            it.kind === 'short'
+              ? ['He did NOT see that coming 😳', 'Clutch 1v3 on the bridge', 'Snowstorm sniper chaos'][i % 3] + ' #Shorts'
+              : `MW4 First Playthrough: The Snowstorm Ambush${it.part ? ` (Part ${it.part})` : ''}`,
+          description:
+            'My first ever MW4 playthrough gets wild in the snow.\n\n' +
+            settings.descriptionTemplate +
+            '\n\nWe push across the field to link up with Charlie Platoon and it all goes wrong fast.\n\nCHAPTERS\n0:00 Drop in\n2:14 The radio call\n4:30 Field push\n\n#CallOfDuty #MW4 #Gaming',
+          tags: ['call of duty', 'mw4', 'mw4 campaign', 'first playthrough', ...settings.tags],
+          chapters: [
+            { at: 0, label: 'Drop in' },
+            { at: 134, label: 'The radio call' },
+            { at: 270, label: 'Field push' },
+          ],
+          pinnedComment: 'Rate the gameplay 1–10 👇',
+          captions: o.captions && it.kind !== 'short' ? it.path.replace(/\.mp4$/, '.srt') : undefined,
+        })),
+      };
+    },
     getSettings: async () => settings,
     saveSettings: async (s) => (settings = { ...settings, ...s }),
-    version: async () => '1.0.0',
+    version: async () => '1.1.0',
+    updateReady: async () => false,
+    restartToUpdate: async () => undefined,
+    onUpdate: () => () => undefined,
     onProgress: (cb) => {
       listeners.add(cb);
       return () => listeners.delete(cb);

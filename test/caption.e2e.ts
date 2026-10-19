@@ -1,0 +1,23 @@
+import { transcribe } from '../src/main/ai/transcribe';
+import { makeShorts } from '../src/main/engine/shorts';
+import { toCues, toSrt, LONG_FORM } from '../src/main/ai/captions';
+import { probe } from '../src/main/engine/probe';
+import { runFfmpeg } from '../src/main/engine/ffmpeg';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+(async () => {
+  const wav = process.argv[2];
+  const dir = mkdtempSync(join(tmpdir(), 'cap-'));
+  const vid = join(dir, 'talk.mp4');
+  await runFfmpeg(['-y', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30', '-i', wav, '-shortest', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', vid], {});
+  const t0 = Date.now();
+  const segs = await transcribe(vid, () => {});
+  console.log('segments', segs.length, ((Date.now() - t0) / 1000).toFixed(1) + 's');
+  console.log(toSrt(toCues(segs, LONG_FORM)).slice(0, 300));
+  const info = await probe(vid);
+  const r = await makeShorts({ input: vid, count: 1, length: Math.min(15, Math.floor(info.duration)), style: 'blur', captions: true }, () => {});
+  console.log('short', r.shorts[0].path, 'start', r.shorts[0].start, segs.filter((s) => s.end > r.shorts[0].start && s.start < r.shorts[0].start + 15).map((s) => s.text));
+  await runFfmpeg(['-y', '-ss', '3', '-i', r.shorts[0].path, '-frames:v', '1', '-vf', 'scale=540:-1', join(process.cwd(), 'test/.out/cap-frame.jpg')], {});
+  console.log('OK');
+})().catch((e) => { console.error(e); process.exit(1); });
