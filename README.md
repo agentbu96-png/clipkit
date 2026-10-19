@@ -73,7 +73,7 @@ The writing runs on a tiny server so the AI key never ships inside the app.
    `GOOGLE_CLIENT_ID`. Optional: `CLIPKIT_DAILY_LIMIT` (default 60 per
    account per day), `CLIPKIT_MODEL`.
 5. GitHub repo → **Settings → Secrets and variables → Actions → Variables**:
-   add `CLIPKIT_AI_URL` = the function's URL.
+   add `CLIPKIT_AI_URL` = the function's URL (or change the default in `scripts/build-main.mjs`).
 6. Once: **Actions → Speech model → Run workflow** (hosts the captions
    model on GitHub).
 

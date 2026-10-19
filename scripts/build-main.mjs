@@ -23,7 +23,7 @@ const common = {
     __GOOGLE_CLIENT_ID__: JSON.stringify(process.env.GOOGLE_CLIENT_ID ?? ''),
     __GOOGLE_CLIENT_SECRET__: JSON.stringify(process.env.GOOGLE_CLIENT_SECRET ?? ''),
     // Not a secret: the writing helper checks every caller's Google sign-in.
-    __CLIPKIT_AI_URL__: JSON.stringify(process.env.CLIPKIT_AI_URL ?? ''),
+    __CLIPKIT_AI_URL__: JSON.stringify(process.env.CLIPKIT_AI_URL || 'https://axscbkfgnqluwoudaglf.supabase.co/functions/v1/clipkit-write'),
   },
   logLevel: 'info',
 };
