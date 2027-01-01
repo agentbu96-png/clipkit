@@ -8,7 +8,7 @@ import type { Progress, Segment } from '../../shared/types';
 import { Cancelled, ffmpegBin } from '../engine/ffmpeg';
 import { probe } from '../engine/probe';
 import { cleanSegments } from './captions';
-import { ensureSpeechModel, modelPath } from './models';
+import { CAPTIONS, ensureModel, modelPath } from './models';
 
 type Emit = (p: Omit<Progress, 'kind'>) => void;
 
@@ -26,13 +26,13 @@ async function getRecognizer() {
     featConfig: { sampleRate: RATE, featureDim: 80 },
     modelConfig: {
       whisper: {
-        encoder: modelPath('base.en-encoder.int8.onnx'),
-        decoder: modelPath('base.en-decoder.int8.onnx'),
+        encoder: modelPath(CAPTIONS, 'base.en-encoder.int8.onnx'),
+        decoder: modelPath(CAPTIONS, 'base.en-decoder.int8.onnx'),
         language: 'en',
         task: 'transcribe',
         tailPaddings: -1,
       },
-      tokens: modelPath('base.en-tokens.txt'),
+      tokens: modelPath(CAPTIONS, 'base.en-tokens.txt'),
       numThreads: threads,
       provider: 'cpu',
       debug: 0,
@@ -45,7 +45,7 @@ function newVad() {
   return new (sherpa().Vad)(
     {
       sileroVad: {
-        model: modelPath('silero_vad.onnx'),
+        model: modelPath(CAPTIONS, 'silero_vad.onnx'),
         threshold: 0.5,
         minSpeechDuration: 0.25,
         minSilenceDuration: 0.4,
@@ -88,7 +88,7 @@ export async function transcribe(input: string, emit: Emit, signal?: AbortSignal
   const info = await probe(input);
   if (!info.hasAudio) return [];
 
-  await ensureSpeechModel((r) => emit({ stage: 'Downloading the captions model (one time)', ratio: r }), signal);
+  await ensureModel(CAPTIONS, (r) => emit({ stage: 'Downloading the captions model (one time)', ratio: r }), signal);
   emit({ stage: 'Listening to the video', ratio: 0 });
   const rec = await getRecognizer();
   const vad = newVad();
