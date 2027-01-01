@@ -40,6 +40,7 @@ export interface ShortsOptions {
   length: number; // seconds per short
   style: ShortStyle;
   captions?: boolean; // burn big on-screen captions into each Short
+  mask?: boolean; // hide bad words in the captions (f***)
 }
 
 export interface ShortFile {
@@ -54,6 +55,35 @@ export interface ShortFile {
 export interface ShortsResult {
   folder: string;
   shorts: ShortFile[];
+}
+
+// ---- Bleep: find bad words, then beep them ----
+
+export interface Word {
+  text: string;
+  start: number; // seconds
+  end: number;
+}
+
+export type BleepLevel = 'strong' | 'mild' | 'custom' | 'unsure';
+export type BleepSound = 'beep' | 'mute';
+
+export interface BleepSpan {
+  start: number;
+  end: number;
+}
+
+export interface BleepHit extends BleepSpan {
+  id: number;
+  word: string; // lowercase, no punctuation
+  level: BleepLevel;
+  context: string; // a few words either side
+}
+
+export interface BleepRules {
+  mild: boolean; // also beep damn, hell, crap…
+  extra: string[]; // the user's own words or phrases
+  skip: string[]; // words the user turned off
 }
 
 export type Privacy = 'private' | 'unlisted' | 'public';
@@ -124,6 +154,7 @@ export interface WriteRequest {
   series: string;
   items: WriteItem[];
   captions: boolean; // also write .srt files for YouTube captions
+  mask?: boolean; // hide bad words in captions and in what the AI reads
 }
 
 export interface Chapter {
@@ -156,9 +187,11 @@ export interface Settings {
   shortStyle: ShortStyle;
   shortCaptions: boolean;
   uploadCaptions: boolean;
+  bleepSound: BleepSound;
+  bleepRules: BleepRules;
 }
 
-export type JobKind = 'probe' | 'split' | 'shorts' | 'publish' | 'write';
+export type JobKind = 'probe' | 'split' | 'shorts' | 'publish' | 'write' | 'bleep';
 
 export interface Progress {
   kind: JobKind;
@@ -174,6 +207,9 @@ export interface ClipKitAPI {
   thumbs(path: string, count: number): Promise<string[]>;
   split(o: SplitOptions): Promise<SplitResult>;
   shorts(o: ShortsOptions): Promise<ShortsResult>;
+  findBadWords(path: string, extra: string[]): Promise<BleepHit[]>;
+  bleep(path: string, spans: BleepSpan[], sound: BleepSound): Promise<VideoInfo>;
+  soundBite(path: string, span: BleepSpan): Promise<string>;
   cancel(): Promise<void>;
   reveal(path: string): Promise<void>;
   openUrl(url: string): Promise<void>;

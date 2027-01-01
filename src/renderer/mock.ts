@@ -15,6 +15,8 @@ export function installMock() {
     shortStyle: 'blur',
     shortCaptions: true,
     uploadCaptions: true,
+    bleepSound: 'beep',
+    bleepRules: { mild: false, extra: [], skip: [] },
   };
   let signedIn = false;
   let cancelled = false;
@@ -92,6 +94,27 @@ export function installMock() {
         })),
       };
     },
+    findBadWords: async () => {
+      await fakeRun('bleep', ['Listening for bad words']);
+      const say: Array<[string, 'strong' | 'mild' | 'unsure', string, number]> = [
+        ['shit', 'strong', 'oh shit, he is right behind you', 14],
+        ['bullshit', 'strong', 'that is such bullshit I shot him', 5],
+        ['damn', 'mild', 'damn, that was a crazy play', 6],
+        ['frick', 'unsure', 'shut the frick up and heal me', 2],
+      ];
+      let id = 0;
+      return say.flatMap(([word, level, context, n]) =>
+        Array.from({ length: n }, (_, i) => {
+          const start = 90 + ((i + 1) * 613 + word.length * 977) % 8300;
+          return { id: id++, word, level, context, start, end: start + 0.4 };
+        }),
+      );
+    },
+    bleep: async () => {
+      await fakeRun('bleep', ['Adding the beeps', 'Saving the clean video']);
+      return { ...video, name: video.name.replace('.mp4', ' (Clean).mp4'), path: video.path.replace('.mp4', ' (Clean).mp4') };
+    },
+    soundBite: async () => 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQAAAAA=',
     cancel: async () => void (cancelled = true),
     reveal: async () => undefined,
     openUrl: async (u) => void window.open(u),

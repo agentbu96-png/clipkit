@@ -4,6 +4,7 @@ import type { Progress, WriteRequest, WriteResult, WrittenMeta } from '../../sha
 import { Cancelled } from '../engine/ffmpeg';
 import { getSettings } from '../store';
 import { accessToken, isSignedIn } from '../youtube/auth';
+import { maskText } from './badwords';
 import { LONG_FORM, compactTranscript, slice, toCues, toSrt } from './captions';
 import { cleanTitle, composeDescription, mergeTags, validChapters, type AiAnswer } from './compose';
 import { transcribe } from './transcribe';
@@ -53,8 +54,9 @@ export async function autoWrite(o: WriteRequest, emit: Emit, signal?: AbortSigna
   if (!o.items.length) throw new Error('Nothing to write for.');
 
   const LISTEN = 0.75;
-  const all = await transcribe(o.source, (p) => emit({ ...p, ratio: p.ratio < 0 ? -1 : p.ratio * LISTEN }), signal);
+  let all = await transcribe(o.source, (p) => emit({ ...p, ratio: p.ratio < 0 ? -1 : p.ratio * LISTEN }), signal);
   const settings = getSettings();
+  if (o.mask) all = all.map((s) => ({ ...s, text: maskText(s.text, settings.bleepRules) }));
   const out: WrittenMeta[] = [];
 
   for (let i = 0; i < o.items.length; i++) {

@@ -20,13 +20,19 @@ into Applications. The first time, macOS may block it: open
 ## Use it
 
 1. Drop a video on the window (or click **Choose video**).
-2. **Split:** pick how many parts. Turn on *Cut at quiet moments* so no
+2. **Bleep** (optional): ClipKit listens to the whole video and lists every
+   bad word with its time. Play any of them, turn beeps on or off, add your
+   own words, then press **Make clean video**. The picture keeps its full
+   quality, the original is untouched, and Split, Shorts and Upload then
+   use the clean copy. Do this first, so every part comes out clean.
+   It can miss a word under loud game sound, so listen before you post.
+3. **Split:** pick how many parts. Turn on *Cut at quiet moments* so no
    one gets cut off mid-sentence. Parts land in a new folder next to the
    video, at full quality.
-3. **Shorts:** pick how many and how long. ClipKit listens for the
+4. **Shorts:** pick how many and how long. ClipKit listens for the
    loudest, most exciting moments and makes 1080×1920 vertical clips.
    Turn on *Add captions* for big bold words on screen.
-4. **Upload:** connect YouTube and press **Write it for me**. ClipKit
+5. **Upload:** connect YouTube and press **Write it for me**. ClipKit
    listens to the video on your computer, then writes a title, a
    description with chapters, tags and a comment to pin for every part
    and Short. Open any video to change the words. Your own links (use the
@@ -34,7 +40,8 @@ into Applications. The first time, macOS may block it: open
    links to every other part, and a playlist is made for the series.
 
 The first time captions run, ClipKit downloads a 160 MB speech model.
-After that, listening works offline.
+Bleep downloads its own 660 MB model the first time. After that, listening
+works offline. (Bleep uses NVIDIA Parakeet TDT 0.6B v2, CC-BY-4.0.)
 
 ## One-time YouTube setup (owner only)
 

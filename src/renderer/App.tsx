@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   Account,
+  BleepHit,
   Privacy,
   Progress,
   PublishResult,
@@ -12,9 +13,10 @@ import type {
   WriteItem,
   WrittenMeta,
 } from '../shared/types';
+import { BleepPanel } from './BleepPanel';
 import { clock, cleanError, gb, resLabel, Segmented, Stepper, Toggle } from './ui';
 
-type Tab = 'split' | 'shorts' | 'upload';
+type Tab = 'bleep' | 'split' | 'shorts' | 'upload';
 const ck = () => window.clipkit;
 
 const prettySeries = (file: string) => {
@@ -32,8 +34,15 @@ const prettySeries = (file: string) => {
     .join(' ');
 };
 
+/** Made by the Bleep tool, now or in an earlier session. */
+const isCleanFile = (name: string) => / \(Clean\)( \(\d+\))?\.\w+$/.test(name);
+
 export function App() {
-  const [video, setVideo] = useState<VideoInfo | null>(null);
+  const [original, setOriginal] = useState<VideoInfo | null>(null);
+  const [clean, setClean] = useState<VideoInfo | null>(null);
+  const [hits, setHits] = useState<BleepHit[] | null>(null);
+  // Every tool after Bleep works on the clean copy once there is one.
+  const video = clean ?? original;
   const [thumbs, setThumbs] = useState<string[]>([]);
   const [tab, setTab] = useState<Tab>('split');
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -66,7 +75,9 @@ export function App() {
 
   const load = useCallback(async (info: VideoInfo | null) => {
     if (!info) return;
-    setVideo(info);
+    setOriginal(info);
+    setClean(null);
+    setHits(null);
     setSplit(null);
     setShorts(null);
     setPublished(null);
@@ -125,9 +136,18 @@ export function App() {
         length: settings.shortLength,
         style: settings.shortStyle,
         captions: settings.shortCaptions && video.hasAudio,
+        mask: isCleanFile(video.name),
       }),
     );
     if (r) setShorts(r);
+  };
+
+  // Parts and Shorts made from the other version no longer match, so drop them.
+  const swapClean = (v: VideoInfo | null) => {
+    setClean(v);
+    setSplit(null);
+    setShorts(null);
+    setPublished(null);
   };
 
   const busy = progress !== null;
@@ -159,18 +179,19 @@ export function App() {
         </div>
       </header>
 
-      {!video ? (
+      {!video || !original ? (
         <Empty onPick={pick} />
       ) : (
         <main className="work">
           <section className="file">
             <div className="file-meta">
-              <h1 title={video.name}>{video.name.replace(/\.[^.]+$/, '')}</h1>
+              <h1 title={video.name}>{original.name.replace(/\.[^.]+$/, '')}</h1>
               <p>
                 <span>{clock(video.duration)}</span>
                 <span>{resLabel(video.width, video.height)}</span>
                 {video.fps > 0 && <span>{Math.round(video.fps)} fps</span>}
                 <span>{gb(video.size)}</span>
+                {clean && <span className="clean-tag">Bad words beeped</span>}
               </p>
             </div>
             <button className="btn btn-quiet" onClick={pick} disabled={busy}>
@@ -185,6 +206,7 @@ export function App() {
             parts={parts}
             split={split}
             shorts={shorts}
+            hits={hits}
           />
 
           <nav className="tabs">
@@ -194,6 +216,7 @@ export function App() {
               value={tab}
               onChange={setTab}
               options={[
+                { value: 'bleep', label: 'Bleep' },
                 { value: 'split', label: 'Split' },
                 { value: 'shorts', label: 'Shorts' },
                 {
@@ -210,6 +233,21 @@ export function App() {
           </nav>
 
           <div className="panel" key={tab}>
+            {settings && tab === 'bleep' && (
+              <BleepPanel
+                key={original.path}
+                video={original}
+                clean={clean}
+                settings={settings}
+                save={save}
+                hits={hits}
+                setHits={setHits}
+                busy={busy}
+                run={run}
+                onClean={swapClean}
+                onNext={() => setTab('split')}
+              />
+            )}
             {settings && tab === 'split' && (
               <SplitPanel
                 video={video}
@@ -236,6 +274,7 @@ export function App() {
             )}
             {settings && tab === 'upload' && (
               <UploadPanel
+                name={original.name}
                 video={video}
                 settings={settings}
                 save={save}
@@ -296,7 +335,7 @@ function Empty({ onPick }: { onPick: () => void }) {
         <div className="cutline" />
       </div>
       <h1>Drop a video here</h1>
-      <p>Split it into parts, pull out the best moments as Shorts, and post it all to YouTube.</p>
+      <p>Beep out bad words, split it into parts, pull out the best moments as Shorts, and post it all to YouTube.</p>
       <button className="btn btn-primary btn-lg" onClick={onPick}>
         Choose video
       </button>
@@ -312,8 +351,9 @@ function Timeline(props: {
   parts: number;
   split: SplitResult | null;
   shorts: ShortsResult | null;
+  hits: BleepHit[] | null;
 }) {
-  const { video, thumbs, tab, parts, split, shorts } = props;
+  const { video, thumbs, tab, parts, split, shorts, hits } = props;
   const D = video.duration;
 
   const cuts = useMemo(() => {
@@ -324,8 +364,8 @@ function Timeline(props: {
     return Array.from({ length: parts - 1 }, (_, i) => (D / parts) * (i + 1));
   }, [split, parts, D]);
 
-  const showCuts = tab !== 'shorts';
-  const showShorts = tab !== 'split' && shorts;
+  const showCuts = tab === 'split' || tab === 'upload';
+  const showShorts = (tab === 'shorts' || tab === 'upload') && shorts;
 
   return (
     <section className="timeline" aria-label="Video timeline">
@@ -348,6 +388,10 @@ function Timeline(props: {
               </div>
             );
           })}
+        {tab === 'bleep' &&
+          hits?.filter((h) => h.level === 'strong' || h.level === 'custom').slice(0, 1500).map((h) => (
+            <i key={`b${h.id}`} className="beep-mark" style={{ left: `${(h.start / D) * 100}%` }} />
+          ))}
         {showShorts &&
           shorts!.shorts.map((s) => (
             <div
@@ -622,6 +666,7 @@ function YouTubeMark() {
 }
 
 function UploadPanel(props: {
+  name: string; // the original file's name, for titles
   video: VideoInfo;
   settings: Settings;
   save: (p: Partial<Settings>) => void;
@@ -636,7 +681,7 @@ function UploadPanel(props: {
   goSplit: () => void;
 }) {
   const { video, settings, split, shorts } = props;
-  const [series, setSeries] = useState(() => prettySeries(video.name));
+  const [series, setSeries] = useState(() => prettySeries(props.name));
   const [desc, setDesc] = useState(settings.descriptionTemplate);
   const [tags, setTags] = useState(settings.tags.join(', '));
   const [playlist, setPlaylist] = useState(true);
@@ -689,9 +734,10 @@ function UploadPanel(props: {
     const r = await props.run(() =>
       ck().autoWrite({
         source: video.path,
-        series: series.trim() || prettySeries(video.name),
+        series: series.trim() || prettySeries(props.name),
         items: writeItems(),
         captions: settings.uploadCaptions,
+        mask: isCleanFile(video.name),
       }),
     );
     if (!r) return;
@@ -731,7 +777,7 @@ function UploadPanel(props: {
     props.save({ descriptionTemplate: desc, tags: tagList });
     const r = await props.run(() =>
       ck().publish({
-        series: series.trim() || prettySeries(video.name),
+        series: series.trim() || prettySeries(props.name),
         description: desc,
         tags: tagList,
         privacy: settings.privacy,

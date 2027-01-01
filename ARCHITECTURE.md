@@ -44,6 +44,7 @@ src/
       probe.ts            Duration / resolution / audio presence
       split.ts            N equal parts, lossless (segment muxer)
       smart.ts            Snap cut points to nearby silence
+      bleep.ts            Beep chosen moments, picture copied as-is
       shorts.ts           Loudness scan → top moments → 9:16 render
     youtube/
       config.ts           OAuth client (build-time), scopes
@@ -83,6 +84,16 @@ rewritten to link all parts, and a playlist is created for the series.
 async decode, so memory stays flat on long videos. Results are cached in
 `userData/transcripts`. Models (~160 MB) download once from this repo's
 `models-v1` release, checked by size and SHA-256.
+
+**Bleep.** `ai/words.ts` runs Parakeet TDT 0.6B v2 (8-bit) over 20 s windows
+that overlap by 2 s. It uses no voice detector, because yells over gunfire are
+what a detector skips. Each word comes back with its time and is cached in
+`userData/transcripts`. `ai/badwords.ts` (pure) sorts words into strong, mild,
+custom and "unsure" (likely mishearings, off by default). `engine/bleep.ts`
+streams each audio track ffmpeg → beeps → ffmpeg and copies the picture
+untouched, so an 8-hour file uses flat memory. All tracks get the beeps.
+Captions and AI text made from a clean copy are masked (`f***`). The model
+lives in this repo's `models-v2` release (see models.yml).
 
 **Burned-in Shorts captions.** Cues of ≤16 chars × 2 lines become an ASS
 file (Inter Display Black, white with black outline, pop-in). ffmpeg runs

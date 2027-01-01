@@ -1,6 +1,8 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
+import { maskText } from '../ai/badwords';
+import { getSettings } from '../store';
 import { SHORTS, slice, toAss, toCues } from '../ai/captions';
 import { transcribe } from '../ai/transcribe';
 import type { Segment } from '../../shared/types';
@@ -138,6 +140,10 @@ export async function makeShorts(
   let capDir: string | null = null;
   if (o.captions && info.hasAudio) {
     words = await transcribe(o.input, (p) => emit({ ...p, ratio: p.ratio < 0 ? -1 : 0.35 + p.ratio * 0.25 }), signal);
+    if (o.mask) {
+      const rules = getSettings().bleepRules;
+      words = words.map((w) => ({ ...w, text: maskText(w.text, rules) }));
+    }
     capDir = mkdtempSync(join(tmpdir(), 'clipkit-caps-'));
     mkdirSync(join(capDir, 'fonts'));
     const font = captionFont();

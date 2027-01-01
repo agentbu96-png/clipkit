@@ -33,6 +33,8 @@ const DEFAULTS: Settings = {
   shortStyle: 'blur',
   shortCaptions: true,
   uploadCaptions: true,
+  bleepSound: 'beep',
+  bleepRules: { mild: false, extra: [], skip: [] },
 };
 
 export function getSettings(): Settings {

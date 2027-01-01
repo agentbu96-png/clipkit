@@ -1,8 +1,11 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron';
 import { appendFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Account, Progress, PublishOptions, Settings, ShortsOptions, SplitOptions, WriteRequest } from '../shared/types';
+import type { Account, BleepSound, BleepSpan, Progress, PublishOptions, Settings, ShortsOptions, SplitOptions, WriteRequest } from '../shared/types';
 import { aiConfigured, autoWrite } from './ai/writer';
+import { findBadWords } from './ai/badwords';
+import { listenForWords } from './ai/words';
+import { bleepVideo, soundBite } from './engine/bleep';
 import { probe } from './engine/probe';
 import { thumbnails } from './engine/thumbs';
 import { makeShorts } from './engine/shorts';
@@ -114,6 +117,13 @@ function registerIpc() {
   ipcMain.handle('video:shorts', (_e, o: ShortsOptions) =>
     runJob('shorts', send, (emit, signal) => makeShorts(o, emit, signal)),
   );
+  ipcMain.handle('bleep:find', (_e, p: string, extra: string[]) =>
+    runJob('bleep', send, async (emit, signal) => findBadWords(await listenForWords(p, emit, signal), extra)),
+  );
+  ipcMain.handle('bleep:apply', (_e, p: string, spans: BleepSpan[], sound: BleepSound) =>
+    runJob('bleep', send, (emit, signal) => bleepVideo(p, spans, sound, emit, signal)),
+  );
+  ipcMain.handle('bleep:listen', (_e, p: string, span: BleepSpan) => soundBite(p, span));
   ipcMain.handle('yt:publish', (_e, o: PublishOptions) =>
     runJob('publish', send, (emit, signal) => publish(o, emit, signal)),
   );
